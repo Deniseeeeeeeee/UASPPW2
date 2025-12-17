@@ -5,29 +5,40 @@ namespace App\Http\Controllers;
 use App\Models\Pekerjaan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 
 class PekerjaanController extends Controller
 {
-    public function index(Request $request) {
+    public function index(Request $request)
+    {
         $keyword = $request->get('keyword');
-        $data = Pekerjaan::when($keyword, function ($query) use ($keyword) {
-            $query->where('nama', 'like', "%{$keyword}%")->orWhere('deskripsi', 'like', "%{$keyword}%");
-        })->get();
+        $perPage = 10; // jumlah data per halaman
+
+        $data = Pekerjaan::withCount('pegawai') // hitung jumlah pegawai
+            ->when($keyword, function ($query) use ($keyword) {
+                $query->where('nama', 'like', "%{$keyword}%")
+                      ->orWhere('deskripsi', 'like', "%{$keyword}%");
+            })
+            ->paginate($perPage)
+            ->withQueryString();
+
         return view('pekerjaan.index', compact('data'));
     }
 
-    public function add() {
+    public function add()
+    {
         return view('pekerjaan.add');
     }
 
-    public function store(Request $request) {
+    public function store(Request $request)
+    {
         $validator = Validator::make($request->all(), [
             'nama' => 'required|string',
             'deskripsi' => 'required|string',
         ]);
 
-        if ($validator->fails()) return redirect()->back()->with($validator->errors()->all());
+        if ($validator->fails()) {
+            return redirect()->back()->withErrors($validator)->withInput();
+        }
 
         $data = new Pekerjaan();
         $data->nama = $request->nama;
@@ -36,37 +47,45 @@ class PekerjaanController extends Controller
         if ($data->save()) {
             return redirect()->route('pekerjaan.index')->with('success', 'Data berhasil ditambahkan');
         } else {
-            return redirect()->route('pekerjaan.index')->with('success', 'Data tidak tersimpan');
+            return redirect()->route('pekerjaan.index')->with('error', 'Data tidak tersimpan');
         }
     }
 
-    public function edit(Request $request) {
+    public function edit(Request $request)
+    {
         $data = Pekerjaan::findOrFail($request->id);
         return view('pekerjaan.edit', compact('data'));
     }
 
-    public function update(Request $request) {
+    public function update(Request $request)
+    {
         $validator = Validator::make($request->all(), [
             'nama' => 'required|string',
             'deskripsi' => 'required|string',
         ]);
 
-        if ($validator->fails()) return redirect()->back()->with($validator->errors()->all());
+        if ($validator->fails()) {
+            return redirect()->back()->withErrors($validator)->withInput();
+        }
 
         $data = Pekerjaan::findOrFail($request->id);
-
         $data->nama = $request->nama;
         $data->deskripsi = $request->deskripsi;
 
         if ($data->save()) {
-            return redirect()->route('pekerjaan.index')->with('success', 'Data tersimpan');
+            return redirect()->route('pekerjaan.index')->with('success', 'Data berhasil diperbarui');
         } else {
-            return redirect()->route('pekerjaan.index')->with('success', 'Data tidak tersimpan');
+            return redirect()->route('pekerjaan.index')->with('error', 'Data tidak tersimpan');
         }
     }
 
-    public function destroy(Request $request) {
-        Pekerjaan::findOrFail($request->id)->delete();
-        return redirect()->route('pekerjaan.index')->with('success', 'Data terhapus');
+    public function destroy(Request $request)
+    {
+        $data = Pekerjaan::findOrFail($request->id);
+        if ($data->delete()) {
+            return redirect()->route('pekerjaan.index')->with('success', 'Data berhasil dihapus');
+        } else {
+            return redirect()->route('pekerjaan.index')->with('error', 'Data gagal dihapus');
+        }
     }
 }
